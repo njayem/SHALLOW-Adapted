@@ -22,7 +22,7 @@ Each model's automatic transcriptions are compared against a manual ground truth
 
 ## Changes from original
 
-All metrics (LF, PF, MH, SH, WER) and their formulas are unchanged. The following are infrastructure and compatibility changes only.
+All metrics (LF, PF, MH, SH, WER) and their formulas are unchanged, except the structure part of MH, which is scored on the whole transcript (see the `morphological.py` row below). The other changes are infrastructure and compatibility changes only.
 
 Metrics are computed on the **intersection** of ground truth and prediction segment IDs — segments present in only one file are excluded.
 
@@ -31,7 +31,7 @@ Metrics are computed on the **intersection** of ground truth and prediction segm
 | File | What changed | Why |
 |---|---|---|
 | `morphological.py` | `LanguageToolPublicAPI` → `LanguageTool` | The original sent text to LanguageTool's remote public server. Replaced with a local Java process so the benchmark runs offline with no external dependency. |
-| `morphological.py` | Dependency tree comparison → constituency parse + Jaccard | The original compared full spaCy dependency parses (head/dep/token tuples per word). Replaced with benepar constituency parses, extracting non-terminal phrase labels (NP, VP, etc.) and computing Jaccard distance between their sets. |
+| `morphological.py` | Dependency tree comparison → constituency parse + Jaccard | The original compared full spaCy dependency parses (head/dep/token tuples per word). Replaced with benepar constituency parses, extracting non-terminal phrase labels (NP, VP, etc.) and computing Jaccard distance between their sets. The structure part of MH covers the whole reference and transcription: each is parsed in windows of 40 words, the phrase and part-of-speech labels from all windows are pooled into one set, and the Jaccard distance is taken between the two pooled sets. |
 | `morphological.py` | Error categorisation via `match.message` → `match.category` / `match.ruleId` | The original searched for keywords in the human-readable error message string. Replaced with the structured `category` and `ruleId` fields that LanguageTool provides for programmatic use. |
 | `morphological.py` | LanguageTool and spaCy+benepar initialised once at startup | The original created a new LanguageTool Java process and loaded the spaCy model on every example. Both are now loaded once when the benchmark starts and reused throughout. |
 | `semantic.py` | BERTScore loaded once at init | The original called `evaluate.load("bertscore")` inside the scoring function, reloading it from disk on every example. Moved to init so it is loaded once. |

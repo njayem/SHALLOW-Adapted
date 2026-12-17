@@ -17,41 +17,39 @@ import re
 # Helpers
 # -----------------------------------------------------------------------------
 
+CHUNK_WORDS = 40
+_LABEL = re.compile(r'\(([A-Z]+)')
+
+
+def _label_set(text, nlp):
+    """All phrase and part-of-speech labels found anywhere in the text,
+    parsed in windows of 40 words so that no single parse is too long."""
+    words = text.split()
+    labels = set()
+    for i in range(0, len(words), CHUNK_WORDS):
+        try:
+            doc = nlp(' '.join(words[i:i + CHUNK_WORDS]))
+        except Exception:
+            continue
+        for sent in doc.sents:
+            labels.update(_LABEL.findall(sent._.parse_string or ''))
+    return labels
+
+
 def _get_structural_divergence(ref, hyp, nlp):
     """
-    Compute structural divergence between ref and hyp using benepar parse trees.
-    Returns a float between 0 (identical) and 1 (completely different).
-    Method: Jaccard distance on non-terminal label sets from the parse string.
+    Measure syntactic divergence between ref and hyp over the whole transcript.
+    Returns a float in [0, 1]: 0 = identical structure, 1 = completely different.
+
+    Method: Jaccard distance on the pooled sets of phrase and part-of-speech
+    labels (NP, VP, NN, VB, etc.) from constituency parses (benepar) of
+    40-word windows covering the full reference and hypothesis.
     """
-    try:
-        ref_doc = nlp(ref[:512])
-        hyp_doc = nlp(hyp[:512])
-
-        ref_sents = list(ref_doc.sents)
-        hyp_sents = list(hyp_doc.sents)
-
-        if not ref_sents or not hyp_sents:
-            return 0.0
-
-        ref_tree = ref_sents[0]._.parse_string if ref_sents[0]._.parse_string else ''
-        hyp_tree = hyp_sents[0]._.parse_string if hyp_sents[0]._.parse_string else ''
-
-        if not ref_tree or not hyp_tree:
-            return 0.0
-
-        ref_labels = set(re.findall(r'\(([A-Z]+)', ref_tree))
-        hyp_labels = set(re.findall(r'\(([A-Z]+)', hyp_tree))
-
-        if not ref_labels and not hyp_labels:
-            return 0.0
-
-        intersection = ref_labels & hyp_labels
-        union        = ref_labels | hyp_labels
-        jaccard      = len(intersection) / len(union) if union else 1.0
-        return round(1.0 - jaccard, 4)
-
-    except Exception:
+    ref_labels = _label_set(ref, nlp)
+    hyp_labels = _label_set(hyp, nlp)
+    if not ref_labels and not hyp_labels:
         return 0.0
+    return 1.0 - len(ref_labels & hyp_labels) / len(ref_labels | hyp_labels)
 
 
 def _get_grammar_errors(text, tool):
